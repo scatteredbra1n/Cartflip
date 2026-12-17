@@ -1,0 +1,50 @@
+{
+  "name": "cartflip",
+  "productName": "Cartflip",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Turn Switch NSP files, XCI files, and MIG dump folders into the container you need.",
+  "main": "src/main/main.js",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "icon": "node scripts/make-icon.js",
+    "smoke": "electron . --smoke",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "app.cartflip.desktop",
+    "productName": "Cartflip",
+    "asar": true,
+    "npmRebuild": false,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.utilities",
+      "target": ["dmg", "zip"],
+      "icon": "src/icon.png"
+    },
+    "win": {
+      "target": ["nsis", "portable"],
+      "icon": "src/icon.png"
+    },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "icon": "src/icon.png",
+      "category": "Utility"
+    }
+  }
+}

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'">
+  <title>Cartflip</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="toolbar">
+      <h1 class="title">Cartflip</h1>
+      <div class="output" role="radiogroup" aria-label="Where to save new files">
+        <button type="button" class="seg" id="mode-beside" role="radio" aria-checked="true">Beside source</button>
+        <button type="button" class="seg" id="mode-folder" role="radio" aria-checked="false">Another folder</button>
+      </div>
+      <button type="button" class="path-btn" id="path-btn" hidden>Choose folder</button>
+    </header>
+
+    <main class="stage">
+      <section class="hero" id="hero">
+        <div class="stage-card">
+          <div class="spin">
+            <div class="cartridge">
+              <div class="face front">
+                <div class="notch"></div>
+                <div class="stripe-label" aria-hidden="true">
+                  <i></i><i></i><i></i>
+                </div>
+              </div>
+              <div class="face back">
+                <div class="notch"></div>
+                <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true">
+                  <path fill="currentColor" d="M7 7h8.2L13 4.8 14.4 3.4 20 9l-5.6 5.6L13 13.2 15.2 11H7V7zm10 10H8.8L11 19.2 9.6 20.6 4 15l5.6-5.6L11 10.8 8.8 13H17v4z"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+        <h2>Drop a game file or a dump folder</h2>
+        <p>NSP to XCI, XCI to NSP, or a MIG folder into one XCI.</p>
+        <div class="hero-actions">
+          <button type="button" class="btn primary" id="open-files">Open files</button>
+          <button type="button" class="btn" id="open-folder">Open folder</button>
+        </div>
+      </section>
+      <p class="drop-hint" id="hint" hidden>Drop more to add them to the queue</p>
+      <ol class="jobs" id="jobs" aria-label="Queue"></ol>
+    </main>
+
+    <footer class="statusbar">
+      <p class="whisper">Containers only. No decryption.</p>
+      <p class="summary" id="summary">Nothing queued</p>
+      <button type="button" class="text-btn" id="clear" disabled>Clear finished</button>
+    </footer>
+    <div class="toast" id="toast" role="status"></div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

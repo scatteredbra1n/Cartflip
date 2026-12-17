@@ -1,0 +1,7 @@
+node_modules/
+dist/
+out/
+*.partial
+.DS_Store
+*.log
+.cache/
