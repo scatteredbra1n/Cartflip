@@ -33,7 +33,7 @@
           </div>
         </div>
         <h2>Drop a game file or a dump folder</h2>
-        <p>NSP to XCI, XCI to NSP, or a MIG folder into one XCI.</p>
+        <p>Convert NSP and XCI, extract one into its own folder, or join a MIG dump.</p>
         <div class="hero-actions">
           <button type="button" class="btn primary" id="open-files">Open files</button>
           <button type="button" class="btn" id="open-folder">Open folder</button>
@@ -44,6 +44,10 @@
     </main>
 
     <div class="startbar" id="startbar" hidden>
+      <div class="modes" role="group" aria-label="What Start will do">
+        <button type="button" id="mode-convert">Convert</button>
+        <button type="button" id="mode-extract">Extract</button>
+      </div>
       <p class="save-line">
         <span id="save-label">Next to each file</span>
         <button type="button" class="text-btn" id="choose-folder">Choose folder…</button>
@@ -52,7 +56,7 @@
       <button type="button" class="btn primary" id="start">Start</button>
     </div>
     <footer class="statusbar">
-      <p class="whisper">Containers only. No decryption.</p>
+      <p class="whisper"><button type="button" class="text-btn keys-btn" id="keys">Add prod.keys…</button></p>
       <p class="summary" id="summary">Nothing queued</p>
       <button type="button" class="text-btn" id="clear" disabled>Clear finished</button>
     </footer>

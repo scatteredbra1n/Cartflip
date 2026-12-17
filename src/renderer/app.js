@@ -11,6 +11,9 @@ const saveLabel = document.getElementById('save-label');
 const chooseFolderBtn = document.getElementById('choose-folder');
 const saveBesideBtn = document.getElementById('save-beside');
 const startBtn = document.getElementById('start');
+const convertBtn = document.getElementById('mode-convert');
+const extractBtn = document.getElementById('mode-extract');
+const keysBtn = document.getElementById('keys');
 const shell = document.querySelector('.shell');
 
 const seen = new Set();
@@ -25,6 +28,9 @@ document.getElementById('open-folder').addEventListener('click', () => api.openF
 chooseFolderBtn.addEventListener('click', () => api.pickOutputDir());
 saveBesideBtn.addEventListener('click', () => api.saveBeside());
 startBtn.addEventListener('click', () => api.start());
+convertBtn.addEventListener('click', () => api.setAction('convert'));
+extractBtn.addEventListener('click', () => api.setAction('extract'));
+keysBtn.addEventListener('click', () => api.pickKeys());
 clearBtn.addEventListener('click', () => api.clearFinished());
 
 function el(tag, className, text) {
@@ -89,6 +95,12 @@ function speedFor(job) {
   return speed;
 }
 
+function shownLabel(job) {
+  const extractable = job.kind === 'nsp-to-xci' || job.kind === 'xci-to-nsp';
+  if (job.status === 'ready' && latest?.action === 'extract' && extractable) return 'Extract';
+  return job.label;
+}
+
 function meta(job) {
   if (job.status === 'error') return job.error || 'Something went wrong.';
   if (job.status === 'cancelled') return 'Cancelled';
@@ -108,8 +120,8 @@ function meta(job) {
     }
     return bits.join(' · ');
   }
-  if (job.status === 'ready') return `${job.label} · ${formatBytes(job.bytesTotal)}`;
-  if (job.status === 'queued') return `Up next · ${job.label}`;
+  if (job.status === 'ready') return `${shownLabel(job)} · ${formatBytes(job.bytesTotal)}`;
+  if (job.status === 'queued') return `Up next · ${shownLabel(job)}`;
   return job.label;
 }
 
@@ -215,12 +227,25 @@ function render(state) {
   saveBesideBtn.hidden = !folder;
   startBtn.textContent = readyCount > 1 ? `Start ${readyCount}` : 'Start';
   startBtn.title = state.platform === 'darwin' ? 'Start (⌘↩)' : 'Start (Ctrl+Enter)';
+  convertBtn.classList.toggle('is-on', state.action !== 'extract');
+  extractBtn.classList.toggle('is-on', state.action === 'extract');
+  const keys = state.keys || {};
+  if (!keys.fileName) {
+    keysBtn.textContent = 'Add prod.keys…';
+    keysBtn.title = 'Choose your prod.keys file. Extract then decrypts the files inside each NCA. The key stays in that file.';
+  } else if (keys.ready) {
+    keysBtn.textContent = keys.fileName;
+    keysBtn.title = `${keys.fileName} is loaded. Extract decrypts RomFS and ExeFS. A title.keys file next to it supplies title keys.`;
+  } else {
+    keysBtn.textContent = 'Keys need attention';
+    keysBtn.title = keys.detail || 'Could not use that keys file.';
+  }
 
   const hasJobs = state.jobs.length > 0;
   hero.hidden = hasJobs;
   hint.hidden = !hasJobs;
 
-  const sig = state.jobs.map((job) => `${job.id}:${job.status}:${job.warning || ''}:${job.error || ''}`).join('|');
+  const sig = `${state.action}|${state.jobs.map((job) => `${job.id}:${job.status}:${job.label}:${job.warning || ''}:${job.error || ''}`).join('|')}`;
   if (sig !== lastSig) {
     lastSig = sig;
     jobsEl.replaceChildren(...state.jobs.map(buildRow));

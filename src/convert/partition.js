@@ -75,6 +75,7 @@ function buildPartition(kind, files) {
       hashedSize: file.hashedSize || 0,
       hash: file.hash || null,
       source: file.source || null,
+      header: file.header || null,
     });
     cursor = dataOffset + file.size;
   });

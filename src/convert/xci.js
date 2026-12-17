@@ -57,6 +57,29 @@ function planXci(ncas) {
   return { totalSize, header, root, update, normal, secure, logo };
 }
 
+async function copyMember(src, file, dest, destPos, signal, bump) {
+  const header = file.header;
+  if (!header) {
+    await copyRange(src, file.source.position, dest, destPos, file.size, signal, bump);
+    return;
+  }
+  throwIfAborted(signal);
+  await writeExact(dest, header, destPos);
+  bump(header.length);
+  const rest = file.size - header.length;
+  if (rest > 0) {
+    await copyRange(
+      src,
+      file.source.position + header.length,
+      dest,
+      destPos + header.length,
+      rest,
+      signal,
+      bump,
+    );
+  }
+}
+
 async function writePlanned(dest, src, image, signal, onProgress) {
   const { totalSize, header, root, update, normal, secure, logo } = image;
   let done = 0;
@@ -90,7 +113,7 @@ async function writePlanned(dest, src, image, signal, onProgress) {
         const gap = file.dataOffset - (cursor - part.preData);
         if (gap > 0) await zeros(partAbs + cursor, gap);
         const destPos = partAbs + part.preData + file.dataOffset;
-        await copyRange(src, file.source.position, dest, destPos, file.size, signal, bump);
+        await copyMember(src, file, dest, destPos, signal, bump);
         cursor = part.preData + file.dataOffset + file.size;
       }
       const tail = part.totalSize - cursor;

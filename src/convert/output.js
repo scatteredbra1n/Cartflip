@@ -56,9 +56,19 @@ async function allocateOutput(desired) {
   return { path: finalPath, note };
 }
 
+async function allocateDirectory(desired) {
+  await ensureDirectory(path.dirname(desired));
+  const finalPath = await uniquePath(desired);
+  const note = path.basename(finalPath) === path.basename(desired)
+    ? null
+    : `Saved as ${path.basename(finalPath)} so it wouldn't overwrite ${path.basename(desired)}.`;
+  return { path: finalPath, note };
+}
+
 module.exports = {
   sanitizeBase,
   desiredOutput,
   allocateOutput,
+  allocateDirectory,
   outputDirectory,
 };

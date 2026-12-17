@@ -89,7 +89,7 @@ html[data-platform="darwin"] .toolbar { padding-left: 86px; }
 
 html:not([data-platform="darwin"]) .toolbar { display: none; }
 
-.btn, .text-btn, .job-actions button, .startbar {
+.btn, .text-btn, .job-actions button, .startbar, .modes button {
   -webkit-app-region: no-drag;
 }
 
@@ -381,6 +381,36 @@ html.is-dropping .drop-hint { color: var(--accent); }
   border-top: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface) 88%, var(--bg));
   animation: rise 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.modes {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--bar);
+}
+
+.modes button {
+  border: 0;
+  background: transparent;
+  border-radius: 7px;
+  padding: 4px 10px;
+  color: var(--muted);
+}
+
+.modes button.is-on {
+  background: var(--surface);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.keys-btn {
+  max-width: 100%;
+  padding-left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .save-line {

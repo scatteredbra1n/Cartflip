@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { convert } = require('../convert/convert');
 const { describe } = require('../convert/describe');
+const { loadProdKeys } = require('../convert/keys');
 const { createQueue } = require('./queue');
 
 const isMac = process.platform === 'darwin';
@@ -20,24 +21,53 @@ function settingsFile() {
 }
 
 function loadSettings() {
+  const settings = { outputMode: 'beside', outputDir: null, action: 'convert', keysPath: null };
   try {
     const parsed = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
-    const outputMode = parsed.outputMode === 'folder' ? 'folder' : 'beside';
-    const outputDir = typeof parsed.outputDir === 'string' ? parsed.outputDir : null;
-    if (outputMode === 'folder' && (!outputDir || !fs.existsSync(outputDir))) {
-      return { outputMode: 'beside', outputDir: null };
-    }
-    return { outputMode, outputDir };
+    if (parsed.outputMode === 'folder') settings.outputMode = 'folder';
+    if (typeof parsed.outputDir === 'string') settings.outputDir = parsed.outputDir;
+    if (parsed.action === 'extract') settings.action = 'extract';
+    if (typeof parsed.keysPath === 'string' && parsed.keysPath) settings.keysPath = parsed.keysPath;
   } catch {
-    return { outputMode: 'beside', outputDir: null };
+    return settings;
+  }
+  if (settings.outputMode === 'folder' && (!settings.outputDir || !fs.existsSync(settings.outputDir))) {
+    settings.outputMode = 'beside';
+    settings.outputDir = null;
+  }
+  return settings;
+}
+
+let settings = { outputMode: 'beside', outputDir: null, action: 'convert', keysPath: null };
+let keyStatus = { fileName: null, ready: false, detail: null };
+let headerKey = null;
+let loadedKeys = null;
+
+function refreshKeys() {
+  headerKey = null;
+  loadedKeys = null;
+  if (!settings.keysPath) {
+    keyStatus = { fileName: null, ready: false, detail: null };
+    return;
+  }
+  const fileName = path.basename(settings.keysPath);
+  try {
+    const loaded = loadProdKeys(settings.keysPath);
+    loadedKeys = loaded;
+    headerKey = loaded.headerKey;
+    keyStatus = {
+      fileName,
+      ready: Boolean(loaded.headerKey),
+      detail: loaded.headerKey ? null : 'No header_key in that file.',
+    };
+  } catch (err) {
+    keyStatus = { fileName, ready: false, detail: err.message || 'Could not read that keys file.' };
   }
 }
 
-let settings = { outputMode: 'beside', outputDir: null };
-
 function saveSettings() {
   fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
-  fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2));
+  fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
 }
 
 function currentState() {
@@ -45,6 +75,8 @@ function currentState() {
     platform: process.platform,
     outputMode: settings.outputMode,
     outputDir: settings.outputDir,
+    action: settings.action,
+    keys: keyStatus,
     jobs: queue ? queue.snapshot() : [],
   };
 }
@@ -87,6 +119,9 @@ function buildMenu() {
     submenu: [
       { label: 'Open Files…', accelerator: 'CmdOrCtrl+O', click: () => openFiles() },
       { label: 'Open Dump Folder…', accelerator: 'CmdOrCtrl+Shift+O', click: () => openFolder() },
+      { type: 'separator' },
+      { label: 'Choose prod.keys…', click: () => pickKeys() },
+      { label: 'Forget prod.keys', enabled: Boolean(settings.keysPath), click: () => clearKeys() },
       { type: 'separator' },
       { label: 'Start', accelerator: 'CmdOrCtrl+Return', click: () => queue?.start() },
       { label: 'Cancel Current', accelerator: 'CmdOrCtrl+.', click: () => queue?.cancelRunning() },
@@ -134,6 +169,33 @@ function createWindow() {
   win.webContents.on('did-finish-load', () => emitState());
 }
 
+function clearKeys() {
+  settings.keysPath = null;
+  saveSettings();
+  refreshKeys();
+  Menu.setApplicationMenu(buildMenu());
+  emitState();
+  return currentState();
+}
+
+async function pickKeys() {
+  const result = await dialog.showOpenDialog(win, {
+    title: 'Choose prod.keys',
+    properties: ['openFile'],
+    filters: [
+      { name: 'Keys', extensions: ['keys', 'txt'] },
+      { name: 'All files', extensions: ['*'] },
+    ],
+  });
+  if (result.canceled || !result.filePaths[0]) return currentState();
+  settings.keysPath = result.filePaths[0];
+  saveSettings();
+  refreshKeys();
+  Menu.setApplicationMenu(buildMenu());
+  emitState();
+  return currentState();
+}
+
 async function openFiles() {
   const result = await dialog.showOpenDialog(win, {
     title: 'Open Switch files',
@@ -177,6 +239,9 @@ function boot() {
     getOptions: () => ({
       outputMode: settings.outputMode,
       outputDir: settings.outputDir,
+      action: settings.action,
+      headerKey,
+      keys: loadedKeys,
     }),
   });
 
@@ -185,7 +250,7 @@ function boot() {
     applicationName: 'Cartflip',
     applicationVersion: app.getVersion(),
     version: '',
-    copyright: 'Repacks NSP and XCI containers. Does not decrypt games.',
+    copyright: 'Repacks NSP and XCI containers. Does not decrypt game data.',
   });
 
   ipcMain.handle('state:get', () => currentState());
@@ -195,6 +260,14 @@ function boot() {
     emitState();
     return currentState();
   });
+  ipcMain.handle('action:set', (_event, action) => {
+    settings.action = action === 'extract' ? 'extract' : 'convert';
+    saveSettings();
+    emitState();
+    return currentState();
+  });
+  ipcMain.handle('keys:pick', () => pickKeys());
+  ipcMain.handle('keys:clear', () => clearKeys());
   ipcMain.handle('output:pick', async () => {
     const picked = await pickOutputDir();
     if (picked) {
@@ -247,6 +320,7 @@ function boot() {
 
   app.whenReady().then(() => {
     settings = loadSettings();
+    refreshKeys();
     if (process.argv.includes('--smoke')) {
       app.exit(0);
       return;
