@@ -72,11 +72,27 @@ The tests build tiny NSP and XCI containers, round-trip the game data, join spli
 
 ## Installers
 
+Downloads for macOS, Windows, and Linux are attached to each [GitHub release](https://github.com/scatteredbra1n/Cartflip/releases). Pushing a tag `v1.0.0` (the same version as `package.json`) builds them and publishes the release. You can also run the Release workflow by hand from the Actions tab; it tags whatever version is in `package.json`.
+
+| File | System |
+| --- | --- |
+| `Cartflip-1.0.0-mac-arm64.dmg` | macOS on Apple silicon |
+| `Cartflip-1.0.0-mac-x64.dmg` | macOS on Intel |
+| `Cartflip-1.0.0-win-x64-setup.exe` | Windows installer |
+| `Cartflip-1.0.0-win-x64-portable.exe` | Windows, no install |
+| `Cartflip-1.0.0-linux-x64.AppImage` | Linux |
+| `Cartflip-1.0.0-linux-x64.deb` | Debian and Ubuntu |
+
+These builds are not code-signed. On macOS, if Gatekeeper blocks the app, right-click Cartflip and choose Open. On Windows, if SmartScreen appears, choose More info, then Keep anyway. On Linux, `chmod +x` the AppImage before running it.
+
+To build on your own machine instead:
+
 ```bash
+npm install
 npm run dist
 ```
 
-Build on the system you want to ship. macOS produces a dmg, Windows an installer and a portable exe, Linux an AppImage and a deb. Cross-compiling installers is limited, so the GitHub workflow runs the tests on all three systems instead of building installers there.
+That produces the installers for the system you are on, in `dist/`. Cross-compiling the other systems is limited, which is why the release workflow builds each one on its own runner.
 
 ## Sources
 
