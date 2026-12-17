@@ -1,10 +1,29 @@
 # Cartflip
 
-**AI disclosure.** This repository was written with an AI coding assistant. It is a personal tool for my own dumps. It is not a product, it is not offered to anyone else, and it is not affiliated with Nintendo.
+<p align="center">
+  <img src="src/icon.png" alt="Cartflip icon: an orange game cartridge" width="128">
+</p>
+
+> [!NOTE]
+> **Personal tool, written with AI.** This repository was written with an AI coding assistant. It is a tool for my own dumps. It is not a product, it is not offered to anyone else, and it is not affiliated with Nintendo.
 
 Cartflip is a small desktop app for Nintendo Switch dump files. Drop a file or a folder on the window, choose where the new files should go, then press Start.
 
 It runs on Windows, macOS, and Linux. The conversion code is plain JavaScript, with no native addons.
+
+## The window
+
+The cartridge rocks while the window is empty, and flips when a file is held over it.
+
+| Waiting for a drop | Holding a file over the window |
+| --- | --- |
+| ![Empty Cartflip window, with Open files and Open folder](docs/empty.png) | ![Cartflip while a file is dragged over it: the cartridge is flipped and the window edge is highlighted](docs/drop.png) |
+
+Nothing runs until you press Start. The bar under the list keeps new files next to the originals, or you choose another folder there. The names below are sample files, not real games.
+
+<p align="center">
+  <img src="docs/queue.png" alt="Three conversions waiting in the queue, with Next to each file, Choose folder, and a Start 3 button" width="720">
+</p>
 
 ## What it does
 
