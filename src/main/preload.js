@@ -46,8 +46,9 @@ window.addEventListener('DOMContentLoaded', () => {
 
 contextBridge.exposeInMainWorld('cartflip', {
   getState: () => ipcRenderer.invoke('state:get'),
-  setOutputMode: (mode) => ipcRenderer.invoke('output:mode', mode),
+  saveBeside: () => ipcRenderer.invoke('output:beside'),
   pickOutputDir: () => ipcRenderer.invoke('output:pick'),
+  start: () => ipcRenderer.invoke('queue:start'),
   openFiles: () => ipcRenderer.invoke('dialog:files'),
   openFolder: () => ipcRenderer.invoke('dialog:folder'),
   cancel: (id) => ipcRenderer.invoke('queue:cancel', id),

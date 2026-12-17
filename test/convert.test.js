@@ -187,6 +187,9 @@ test('queue runs one conversion at a time', async () => {
     getOptions() { return {}; },
   });
   await queue.addPaths(['a', 'b', 'a', 'nope']);
+  assert.equal(queue.snapshot().every((job) => job.status === 'ready'), true);
+  assert.equal(maxActive, 0);
+  queue.start();
   await queue.whenIdle();
   assert.equal(maxActive, 1);
   const jobs = queue.snapshot();

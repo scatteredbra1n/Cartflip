@@ -1,6 +1,6 @@
 # Cartflip
 
-Cartflip is a small desktop app for Nintendo Switch dump files. Drop a file or a folder on the window. It writes the new file beside the original, or into a folder you choose.
+Cartflip is a small desktop app for Nintendo Switch dump files. Drop a file or a folder on the window, choose where the new files should go, then press Start.
 
 It runs on Windows, macOS, and Linux. The conversion code is plain JavaScript, with no native addons.
 
@@ -39,7 +39,7 @@ npm install
 npm start
 ```
 
-Open files or a dump folder from the File menu, or drop them on the window. Choose **Beside source** or **Another folder** in the toolbar. Finished files can be shown in Finder, Explorer, or your file manager from the row.
+Open files or a dump folder from the File menu, or drop them on the window. Nothing runs until you press Start. Choose a folder in that bar, or leave it as next to each file. Finished files can be shown in Finder, Explorer, or your file manager from the row.
 
 ## Tests
 

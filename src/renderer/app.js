@@ -6,9 +6,11 @@ const jobsEl = document.getElementById('jobs');
 const summaryEl = document.getElementById('summary');
 const clearBtn = document.getElementById('clear');
 const toastEl = document.getElementById('toast');
-const besideBtn = document.getElementById('mode-beside');
-const folderBtn = document.getElementById('mode-folder');
-const pathBtn = document.getElementById('path-btn');
+const startbar = document.getElementById('startbar');
+const saveLabel = document.getElementById('save-label');
+const chooseFolderBtn = document.getElementById('choose-folder');
+const saveBesideBtn = document.getElementById('save-beside');
+const startBtn = document.getElementById('start');
 const shell = document.querySelector('.shell');
 
 const seen = new Set();
@@ -20,9 +22,9 @@ let latest = null;
 
 document.getElementById('open-files').addEventListener('click', () => api.openFiles());
 document.getElementById('open-folder').addEventListener('click', () => api.openFolder());
-besideBtn.addEventListener('click', () => api.setOutputMode('beside'));
-folderBtn.addEventListener('click', () => api.setOutputMode('folder'));
-pathBtn.addEventListener('click', () => api.pickOutputDir());
+chooseFolderBtn.addEventListener('click', () => api.pickOutputDir());
+saveBesideBtn.addEventListener('click', () => api.saveBeside());
+startBtn.addEventListener('click', () => api.start());
 clearBtn.addEventListener('click', () => api.clearFinished());
 
 function el(tag, className, text) {
@@ -70,9 +72,9 @@ function revealTitle(platform) {
   return 'Show in folder';
 }
 
-function destPhrase() {
-  if (latest?.outputMode === 'folder' && latest.outputDir) return shortPath(latest.outputDir);
-  return 'Beside source';
+function savingPhrase() {
+  if (latest?.outputMode === 'folder' && latest.outputDir) return `To ${shortPath(latest.outputDir)}`;
+  return 'Next to each file';
 }
 
 function speedFor(job) {
@@ -106,18 +108,22 @@ function meta(job) {
     }
     return bits.join(' · ');
   }
-  return `Waiting · ${formatBytes(job.bytesTotal)} · ${destPhrase()}`;
+  if (job.status === 'ready') return `${job.label} · ${formatBytes(job.bytesTotal)}`;
+  if (job.status === 'queued') return `Up next · ${job.label}`;
+  return job.label;
 }
 
 function summary(jobs) {
   const running = jobs.filter((job) => job.status === 'running').length;
+  const ready = jobs.filter((job) => job.status === 'ready').length;
   const waiting = jobs.filter((job) => job.status === 'queued').length;
   const failed = jobs.filter((job) => job.status === 'error').length;
   if (!jobs.length) return 'Nothing queued';
-  if (running || waiting) {
+  if (running || ready || waiting) {
     const bits = [];
     if (running) bits.push(`${running} running`);
-    if (waiting) bits.push(`${waiting} waiting`);
+    if (waiting) bits.push(`${waiting} up next`);
+    if (ready) bits.push(`${ready} ready`);
     return bits.join(' · ');
   }
   if (failed) return failed === 1 ? 'Finished with an error' : `Finished with ${failed} errors`;
@@ -157,7 +163,7 @@ function buildRow(job) {
   const actions = el('div', 'job-actions');
   if (job.status === 'running') {
     actions.append(actionButton('Cancel', 'Cancel this conversion', () => api.cancel(job.id)));
-  } else if (job.status === 'queued') {
+  } else if (job.status === 'ready' || job.status === 'queued') {
     actions.append(actionButton('Remove', 'Remove from the queue', () => api.remove(job.id)));
   } else {
     if (job.status === 'done') {
@@ -169,18 +175,20 @@ function buildRow(job) {
     actions.append(actionButton('Remove', 'Remove from the list', () => api.remove(job.id)));
   }
 
-  const bar = el('div', 'bar');
-  bar.setAttribute('role', 'progressbar');
-  bar.setAttribute('aria-valuemin', '0');
-  bar.setAttribute('aria-valuemax', '100');
-  bar.setAttribute('aria-label', job.label);
-  const fill = el('div', 'bar-fill');
-  const shown = job.status === 'done' ? 100 : Math.round(pct * 100);
-  fill.style.width = `${shown}%`;
-  bar.setAttribute('aria-valuenow', String(shown));
-  bar.append(fill);
-
-  row.append(mini, text, actions, bar);
+  row.append(mini, text, actions);
+  if (job.status === 'running' || job.status === 'done') {
+    const bar = el('div', 'bar');
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', '100');
+    bar.setAttribute('aria-label', job.label);
+    const fill = el('div', 'bar-fill');
+    const shown = job.status === 'done' ? 100 : Math.round(pct * 100);
+    fill.style.width = `${shown}%`;
+    bar.setAttribute('aria-valuenow', String(shown));
+    bar.append(fill);
+    row.append(bar);
+  }
   return row;
 }
 
@@ -191,6 +199,7 @@ function paint(row, job) {
   row.querySelector('.job-meta').textContent = meta(job);
   const fill = row.querySelector('.bar-fill');
   const bar = row.querySelector('.bar');
+  if (!fill || !bar) return;
   fill.style.width = `${shown}%`;
   bar.setAttribute('aria-valuenow', String(shown));
 }
@@ -198,12 +207,14 @@ function paint(row, job) {
 function render(state) {
   latest = state;
   document.documentElement.dataset.platform = state.platform;
-  const folder = state.outputMode === 'folder';
-  besideBtn.setAttribute('aria-checked', folder ? 'false' : 'true');
-  folderBtn.setAttribute('aria-checked', folder ? 'true' : 'false');
-  pathBtn.hidden = !folder;
-  pathBtn.textContent = shortPath(state.outputDir);
-  pathBtn.title = state.outputDir || 'Choose folder';
+  const readyCount = state.jobs.filter((job) => job.status === 'ready').length;
+  const folder = state.outputMode === 'folder' && state.outputDir;
+  startbar.hidden = readyCount === 0;
+  saveLabel.textContent = savingPhrase();
+  saveLabel.title = folder ? state.outputDir : 'Each new file is saved next to the original';
+  saveBesideBtn.hidden = !folder;
+  startBtn.textContent = readyCount > 1 ? `Start ${readyCount}` : 'Start';
+  startBtn.title = state.platform === 'darwin' ? 'Start (⌘↩)' : 'Start (Ctrl+Enter)';
 
   const hasJobs = state.jobs.length > 0;
   hero.hidden = hasJobs;

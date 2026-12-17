@@ -59,7 +59,8 @@ function createQueue({ describe, convert, onChange, onNotice, getOptions }) {
     emit(true);
     try {
       const result = await convert(job.inputPath, {
-        ...getOptions(),
+        outputMode: job.outputMode,
+        outputDir: job.outputDir,
         signal: controller.signal,
         onProgress(done, total) {
           job.bytesDone = done;
@@ -112,7 +113,7 @@ function createQueue({ describe, convert, onChange, onNotice, getOptions }) {
         const info = await describe(input);
         const busy = jobs.some((job) => (
           job.inputPath === info.inputPath
-          && (job.status === 'queued' || job.status === 'running')
+          && (job.status === 'ready' || job.status === 'queued' || job.status === 'running')
         ));
         if (busy) throw new Error('Already in the queue.');
         jobs.push({
@@ -121,10 +122,12 @@ function createQueue({ describe, convert, onChange, onNotice, getOptions }) {
           inputPath: info.inputPath,
           kind: info.kind,
           label: info.label,
-          status: 'queued',
+          status: 'ready',
           bytesDone: 0,
           bytesTotal: info.bytes,
           outputPath: null,
+          outputMode: 'beside',
+          outputDir: null,
           warning: null,
           error: null,
           controller: null,
@@ -140,8 +143,36 @@ function createQueue({ describe, convert, onChange, onNotice, getOptions }) {
     }
     if (rejected.length) onNotice(rejected);
     emit(true);
-    if (added) pump();
     return { added, rejected };
+  }
+
+  function currentOptions() {
+    const options = typeof getOptions === 'function' ? getOptions() : {};
+    return {
+      outputMode: options?.outputMode === 'folder' ? 'folder' : 'beside',
+      outputDir: options?.outputDir || null,
+    };
+  }
+
+  function arm(job) {
+    const options = currentOptions();
+    job.outputMode = options.outputMode;
+    job.outputDir = options.outputDir;
+    job.status = 'queued';
+  }
+
+  function start() {
+    let count = 0;
+    for (const job of jobs) {
+      if (job.status !== 'ready') continue;
+      arm(job);
+      count += 1;
+    }
+    if (count) {
+      emit(true);
+      pump();
+    }
+    return count;
   }
 
   function cancel(id) {
@@ -175,7 +206,7 @@ function createQueue({ describe, convert, onChange, onNotice, getOptions }) {
   function retry(id) {
     const job = jobs.find((item) => item.id === id);
     if (!job || (job.status !== 'error' && job.status !== 'cancelled')) return;
-    job.status = 'queued';
+    arm(job);
     job.error = null;
     job.warning = null;
     job.bytesDone = 0;
@@ -185,7 +216,9 @@ function createQueue({ describe, convert, onChange, onNotice, getOptions }) {
   }
 
   function clearFinished() {
-    jobs = jobs.filter((job) => job.status === 'queued' || job.status === 'running');
+    jobs = jobs.filter((job) => (
+      job.status === 'ready' || job.status === 'queued' || job.status === 'running'
+    ));
     emit(true);
   }
 
@@ -198,6 +231,7 @@ function createQueue({ describe, convert, onChange, onNotice, getOptions }) {
 
   return {
     addPaths,
+    start,
     cancel,
     cancelRunning,
     remove,

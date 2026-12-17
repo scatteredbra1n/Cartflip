@@ -10,11 +10,6 @@
   <div class="shell">
     <header class="toolbar">
       <h1 class="title">Cartflip</h1>
-      <div class="output" role="radiogroup" aria-label="Where to save new files">
-        <button type="button" class="seg" id="mode-beside" role="radio" aria-checked="true">Beside source</button>
-        <button type="button" class="seg" id="mode-folder" role="radio" aria-checked="false">Another folder</button>
-      </div>
-      <button type="button" class="path-btn" id="path-btn" hidden>Choose folder</button>
     </header>
 
     <main class="stage">
@@ -44,10 +39,18 @@
           <button type="button" class="btn" id="open-folder">Open folder</button>
         </div>
       </section>
-      <p class="drop-hint" id="hint" hidden>Drop more to add them to the queue</p>
+      <p class="drop-hint" id="hint" hidden>Drop more, then press Start</p>
       <ol class="jobs" id="jobs" aria-label="Queue"></ol>
     </main>
 
+    <div class="startbar" id="startbar" hidden>
+      <p class="save-line">
+        <span id="save-label">Next to each file</span>
+        <button type="button" class="text-btn" id="choose-folder">Choose folder…</button>
+        <button type="button" class="text-btn" id="save-beside" hidden>Next to each file</button>
+      </p>
+      <button type="button" class="btn primary" id="start">Start</button>
+    </div>
     <footer class="statusbar">
       <p class="whisper">Containers only. No decryption.</p>
       <p class="summary" id="summary">Nothing queued</p>

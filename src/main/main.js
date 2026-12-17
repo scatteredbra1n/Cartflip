@@ -88,6 +88,7 @@ function buildMenu() {
       { label: 'Open Files…', accelerator: 'CmdOrCtrl+O', click: () => openFiles() },
       { label: 'Open Dump Folder…', accelerator: 'CmdOrCtrl+Shift+O', click: () => openFolder() },
       { type: 'separator' },
+      { label: 'Start', accelerator: 'CmdOrCtrl+Return', click: () => queue?.start() },
       { label: 'Cancel Current', accelerator: 'CmdOrCtrl+.', click: () => queue?.cancelRunning() },
       { label: 'Clear Finished', click: () => queue?.clearFinished() },
       { type: 'separator' },
@@ -188,16 +189,8 @@ function boot() {
   });
 
   ipcMain.handle('state:get', () => currentState());
-  ipcMain.handle('output:mode', async (_event, mode) => {
-    if (mode === 'beside') settings.outputMode = 'beside';
-    if (mode === 'folder') {
-      if (!settings.outputDir || !fs.existsSync(settings.outputDir)) {
-        const picked = await pickOutputDir();
-        if (!picked) return currentState();
-        settings.outputDir = picked;
-      }
-      settings.outputMode = 'folder';
-    }
+  ipcMain.handle('output:beside', () => {
+    settings.outputMode = 'beside';
     saveSettings();
     emitState();
     return currentState();
@@ -215,6 +208,7 @@ function boot() {
   ipcMain.handle('dialog:files', () => openFiles());
   ipcMain.handle('dialog:folder', () => openFolder());
   ipcMain.handle('queue:add', (_event, inputs) => queue.addPaths(inputs));
+  ipcMain.handle('queue:start', () => queue.start());
   ipcMain.handle('queue:cancel', (_event, id) => { queue.cancel(id); });
   ipcMain.handle('queue:remove', (_event, id) => { queue.remove(id); });
   ipcMain.handle('queue:retry', (_event, id) => { queue.retry(id); });
