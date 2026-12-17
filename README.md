@@ -80,8 +80,8 @@ Downloads for macOS, Windows, and Linux are attached to each [GitHub release](ht
 | `Cartflip-1.0.0-mac-x64.dmg` | macOS on Intel |
 | `Cartflip-1.0.0-win-x64-setup.exe` | Windows installer |
 | `Cartflip-1.0.0-win-x64-portable.exe` | Windows, no install |
-| `Cartflip-1.0.0-linux-x64.AppImage` | Linux |
-| `Cartflip-1.0.0-linux-x64.deb` | Debian and Ubuntu |
+| `Cartflip-1.0.0-linux-x86_64.AppImage` | Linux |
+| `Cartflip-1.0.0-linux-amd64.deb` | Debian and Ubuntu |
 
 These builds are not code-signed. On macOS, if Gatekeeper blocks the app, right-click Cartflip and choose Open. On Windows, if SmartScreen appears, choose More info, then Keep anyway. On Linux, `chmod +x` the AppImage before running it.
 

@@ -57,6 +57,7 @@
       "artifactName": "${productName}-${version}-win-${arch}-portable.${ext}"
     },
     "linux": {
+      "maintainer": "Cartflip contributors <me@joshchaiken.com>",
       "icon": "src/icon.png",
       "category": "Utility",
       "target": [
