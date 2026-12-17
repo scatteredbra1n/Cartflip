@@ -1,5 +1,7 @@
 # Cartflip
 
+**AI disclosure.** This repository was written with an AI coding assistant. It is a personal tool for my own dumps. It is not a product, it is not offered to anyone else, and it is not affiliated with Nintendo.
+
 Cartflip is a small desktop app for Nintendo Switch dump files. Drop a file or a folder on the window, choose where the new files should go, then press Start.
 
 It runs on Windows, macOS, and Linux. The conversion code is plain JavaScript, with no native addons.
@@ -56,3 +58,15 @@ npm run dist
 ```
 
 Build on the system you want to ship. macOS produces a dmg, Windows an installer and a portable exe, Linux an AppImage and a deb. Cross-compiling installers is limited, so the GitHub workflow runs the tests on all three systems instead of building installers there.
+
+## Sources
+
+The app code is original. The container layout and the dump-folder rules follow these public descriptions. No console keys, title keys, or header keys are included or copied from other tools.
+
+- [XCI](https://switchbrew.org/wiki/XCI), Switchbrew. Gamecard image layout: `HEAD` at offset `0x100` in the card header, 512-byte media pages, `RomSize`, and the root HFS0. The hashed region of an HFS0 file entry is the pre-filedata portion of a nested partition, and usually the first `0x200` bytes of an NCA.
+- [Format: PFS0 and HFS0](https://reverseengineering.wiki/index.php/Format:PFS0_and_HFS0). NSP packages are PFS0 (16-byte header, 0x18-byte entries). XCI partitions are HFS0 (0x40-byte entries with a SHA-256). File data begins after the string table. Names are null-terminated strings in that table.
+- [libhac `xci.rs`](https://docs.rs/libhac/latest/src/libhac/xci.rs.html). How a trimmed image (header at byte 0) and a full dump (header after a `0x1000` key area) both locate `HEAD`, and how the root HFS0 offset is stored relative to that header.
+- [nx-archive `xci.rs`](https://docs.rs/nx-archive/latest/src/nx_archive/formats/xci.rs.html). The `RomSize` byte values used when writing a new image (`0xFA` through `0xE2` for 1 GB through 32 GB). Cross-checked against the Switchbrew table above.
+- [Backup your games](https://migflash.org/pages/backup-your-games), MIG Flash. A dump is a folder named `Something.xci` containing sequential parts `00`, `01`, and so on. Certificate, card ID, and initial-data `.bin` files sit beside those parts and are not part of the image. The same page describes the nxdumptool split layout Cartflip joins by concatenation.
+- [MIG Switch file management guide](https://www.reddit.com/r/mig_switch/comments/1c0vnar/mig_switch_file_management_guide/), r/mig_switch. The other split names Cartflip accepts: `name.xci.00`, `name.xci.01`, and `name.xc0`, `name.xc1`.
+- [Electron](https://www.electronjs.org/docs/latest/). Desktop shell. The window uses a sandboxed preload and `contextIsolation`. Installers are built with [electron-builder](https://www.electron.build/). Tests use the [Node.js test runner](https://nodejs.org/api/test.html).
