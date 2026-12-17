@@ -10,7 +10,8 @@ const { locateXci } = require('../src/convert/xci');
 const { convert } = require('../src/convert/convert');
 const { collectTitleKeys } = require('../src/convert/unpack');
 const { parseProdKeys } = require('../src/convert/keys');
-const { cryptHeader, NCA_HEADER, SECTOR, encryptHeader, aes128Ecb, aesCtr, ctrCounter } = require('../src/convert/nca');
+const { cryptHeader, NCA_HEADER, SECTOR, encryptHeader, aes128Ecb, aesCtr, ctrCounter, bktrCounter } = require('../src/convert/nca');
+const { PatchReader, baseApplicationId } = require('../src/convert/bktr');
 const { createQueue } = require('../src/main/queue');
 
 async function tempDir() {
@@ -354,6 +355,36 @@ test('extract with prod.keys decrypts ExeFS and RomFS', async () => {
   assert.equal(fs.readFileSync(path.join(extracted.outputPath, 'exefs', 'hello.txt')).toString(), 'hello');
   assert.equal(fs.readFileSync(path.join(extracted.outputPath, 'romfs', 'hello.txt')).toString(), 'hello');
   assert.equal(fs.existsSync(path.join(extracted.outputPath, 'main.nca')), false);
+});
+
+test('a patch reader stitches base and update bytes', async () => {
+  const base = Buffer.from('AAAAA-BASE!!');
+  const patch = Buffer.from('PATCHDATA');
+  const reader = new PatchReader({
+    relocations: [
+      { virt: 0n, phys: 0n, patch: false },
+      { virt: 5n, phys: 0n, patch: true },
+      { virt: 10n, phys: 5n, patch: false },
+    ],
+    subsections: [{ off: 0n, ctr: 1 }, { off: 4n, ctr: 2 }],
+    virtualSize: 16,
+    readBase: async (offset, length) => base.subarray(offset, offset + length),
+    readPatch: async (offset, length, ctrValue) => {
+      assert.equal(ctrValue, offset < 4 ? 1 : 2);
+      return patch.subarray(offset, offset + length);
+    },
+  });
+  assert.equal((await reader.read(0, 12)).toString(), 'AAAAAPATCH-B');
+  assert.equal(reader.needsBase(5, 5), false);
+  assert.equal(reader.needsBase(0, 5), true);
+  assert.equal(reader.needsBase(8, 4), true);
+  assert.equal(baseApplicationId('01007ef00011e800'), '01007ef00011e000');
+  assert.equal(baseApplicationId('01007ef00011e000'), null);
+  const prefix = Buffer.from('000000020000000b', 'hex');
+  const iv = bktrCounter(prefix, 11, 0x20);
+  assert.equal(iv.subarray(0, 4).toString('hex'), '00000002');
+  assert.equal(iv.readUInt32BE(4), 11);
+  assert.equal(iv.readBigUInt64BE(8), 2n);
 });
 
 test('a common ticket unlocks with titlekek', () => {

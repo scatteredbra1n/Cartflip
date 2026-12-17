@@ -364,6 +364,7 @@ async function extractContainer(info, options) {
           keys: options.keys,
           signal,
           onProgress,
+          sourcePath: info.inputPath,
         });
         warning = [allocated.note, decrypted].filter(Boolean).join(' ') || null;
       } else {

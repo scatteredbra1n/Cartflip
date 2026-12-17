@@ -40,7 +40,7 @@ Cartflip repacks containers, joins split files, and can unpack a container into 
 
 If you choose your own `prod.keys` file, Cartflip reads it when you extract and when you convert. The key stays in that file. It is not copied into the app or into the output.
 
-On extract, `header_key` decrypts each NCA header. Game-card NCAs are then decrypted with `key_area_key_application_XX` (and the ocean or system key when the header asks for it). A download NSP whose ticket is a common ticket is decrypted with `titlekek_XX`. A personalized ticket needs the title key in a `title.keys` file sitting next to `prod.keys`, one line per title: the rights id, an equals sign, and the 16-byte key in hex. Converting between NSP and XCI still only changes the distribution type in the header. The rest of each NCA is copied unchanged. Patch sections and compressed NCZ files are not decrypted.
+On extract, `header_key` decrypts each NCA header. Game-card NCAs are then decrypted with `key_area_key_application_XX` (and the ocean or system key when the header asks for it). A download NSP whose ticket is a common ticket is decrypted with `titlekek_XX`. A personalized ticket needs the title key in a `title.keys` file sitting next to `prod.keys`, one line per title: the rights id, an equals sign, and the 16-byte key in hex. Converting between NSP and XCI still only changes the distribution type in the header. The rest of each NCA is copied unchanged. An update stored in the same file is applied onto the base game. Compressed NCZ files are not decrypted.
 
 Use it for dumps of games you own. Cartflip is not affiliated with Nintendo. Switch is a trademark of Nintendo.
 
@@ -77,16 +77,16 @@ The tests build tiny NSP and XCI containers, round-trip the game data, join spli
 
 ## Installers
 
-Downloads for macOS, Windows, and Linux are attached to each [GitHub release](https://github.com/scatteredbra1n/Cartflip/releases). Pushing a tag `v1.0.0` (the same version as `package.json`) builds them and publishes the release. You can also run the Release workflow by hand from the Actions tab; it tags whatever version is in `package.json`.
+Downloads for macOS, Windows, and Linux are attached to each [GitHub release](https://github.com/scatteredbra1n/Cartflip/releases). Pushing a tag such as `v1.1.0` (the same version as `package.json`) builds them and publishes the release. What changed is in [CHANGELOG.md](CHANGELOG.md). You can also run the Release workflow by hand from the Actions tab; it tags whatever version is in `package.json`.
 
 | File | System |
 | --- | --- |
-| `Cartflip-1.0.0-mac-arm64.dmg` | macOS on Apple silicon |
-| `Cartflip-1.0.0-mac-x64.dmg` | macOS on Intel |
-| `Cartflip-1.0.0-win-x64-setup.exe` | Windows installer |
-| `Cartflip-1.0.0-win-x64-portable.exe` | Windows, no install |
-| `Cartflip-1.0.0-linux-x86_64.AppImage` | Linux |
-| `Cartflip-1.0.0-linux-amd64.deb` | Debian and Ubuntu |
+| `Cartflip-1.1.0-mac-arm64.dmg` | macOS on Apple silicon |
+| `Cartflip-1.1.0-mac-x64.dmg` | macOS on Intel |
+| `Cartflip-1.1.0-win-x64-setup.exe` | Windows installer |
+| `Cartflip-1.1.0-win-x64-portable.exe` | Windows, no install |
+| `Cartflip-1.1.0-linux-x86_64.AppImage` | Linux |
+| `Cartflip-1.1.0-linux-amd64.deb` | Debian and Ubuntu |
 
 These builds are not code-signed. On macOS, if Gatekeeper blocks the app, right-click Cartflip and choose Open. On Windows, if SmartScreen appears, choose More info, then Keep anyway. On Linux, `chmod +x` the AppImage before running it.
 

@@ -3,16 +3,37 @@ const crypto = require('crypto');
 const NCA_HEADER = 0xC00;
 const SECTOR = 0x200;
 
+function mulX(tweak) {
+  let carry = 0;
+  for (let i = 0; i < 16; i += 1) {
+    const next = tweak[i] >> 7;
+    tweak[i] = ((tweak[i] << 1) | carry) & 0xff;
+    carry = next;
+  }
+  if (carry) tweak[0] ^= 0x87;
+}
+
 function xtsSector(key, sector, data, decrypt) {
-  // Switchbrew: the XTS tweak's endianness is reversed from the usual sector number.
+  // Electron's crypto has no AES-XTS, so this is the IEEE 1619 construction on AES-ECB.
+  // Switchbrew reverses the tweak's endianness from a normal sector number.
+  if (data.length === 0 || data.length % 16 !== 0) {
+    throw new Error('An NCA sector was an unexpected size.');
+  }
   const iv = Buffer.alloc(16);
   iv.writeBigUInt64LE(BigInt(sector), 0);
   iv.reverse();
-  const cipher = decrypt
-    ? crypto.createDecipheriv('aes-128-xts', key, iv)
-    : crypto.createCipheriv('aes-128-xts', key, iv);
-  cipher.setAutoPadding(false);
-  return Buffer.concat([cipher.update(data), cipher.final()]);
+  const dataKey = key.subarray(0, 16);
+  const tweakKey = key.subarray(16, 32);
+  const tweak = aes128Ecb(tweakKey, iv, false);
+  const out = Buffer.alloc(data.length);
+  const mixed = Buffer.alloc(16);
+  for (let offset = 0; offset < data.length; offset += 16) {
+    for (let i = 0; i < 16; i += 1) mixed[i] = data[offset + i] ^ tweak[i];
+    const block = aes128Ecb(dataKey, mixed, decrypt);
+    for (let i = 0; i < 16; i += 1) out[offset + i] = block[i] ^ tweak[i];
+    mulX(tweak);
+  }
+  return out;
 }
 
 function aes128Ecb(key, block, decrypt) {
@@ -33,6 +54,12 @@ function ctrCounter(prefix8, offset) {
   const iv = Buffer.alloc(16);
   prefix8.copy(iv, 0, 0, 8);
   iv.writeBigUInt64BE(BigInt(offset) >> 4n, 8);
+  return iv;
+}
+
+function bktrCounter(prefix8, ctrValue, offset) {
+  const iv = ctrCounter(prefix8, offset);
+  iv.writeUInt32BE(ctrValue >>> 0, 4);
   return iv;
 }
 
@@ -110,5 +137,6 @@ module.exports = {
   aes128Ecb,
   aesCtr,
   ctrCounter,
+  bktrCounter,
   xtsSector,
 };

@@ -8,9 +8,13 @@ const {
   decryptHeader,
   aes128Ecb,
   aesCtr,
+  bktrCounter,
   ctrCounter,
   xtsSector,
 } = require('./nca');
+const { PatchReader, baseApplicationId, parseRelocations, parseSubsections, readPatchInfo } = require('./bktr');
+const { parsePartition } = require('./partition');
+const { locateXci } = require('./xci');
 
 const CHUNK = 1024 * 1024;
 const META_LIMIT = 64 * 1024 * 1024;
@@ -31,6 +35,14 @@ function hexRev(value) {
 
 function alignDown(value, boundary) {
   return value - (value % boundary);
+}
+
+async function readBktrPatch(src, ncaOffset, sectionStart, key, prefix, sectionOffset, length, ctrValue) {
+  const absolute = sectionStart + sectionOffset;
+  const start = alignDown(absolute, 16);
+  const skip = absolute - start;
+  const cipher = await readExact(src, ncaOffset + start, length + skip);
+  return aesCtr(key, bktrCounter(prefix, ctrValue, start), cipher).subarray(skip, skip + length);
 }
 
 function alignUp(value, boundary) {
@@ -231,23 +243,28 @@ function describeSection(fsHeader, sectionSize) {
   const compressedSize = Number(fsHeader.readBigUInt64LE(0x180));
   if (sparseSize > 0) return { skip: 'sparse sections are not extracted' };
   if (compressedSize > 0) return { skip: 'compressed sections are not extracted' };
-  if (encryption === 4 || encryption === 6) return { skip: 'patch sections are not decrypted' };
+  const ctr = fsHeader.subarray(0x140, 0x148);
+  if (encryption === 4 || encryption === 6) {
+    const patch = readPatchInfo(fsHeader);
+    if (!patch) return { skip: 'patch sections are not decrypted' };
+    return { kind: 'bktr', encryption, region: ivfcDataLevel(hashData), ctr, patch };
+  }
   if (encryption !== 1 && encryption !== 2 && encryption !== 3) {
     return { skip: 'this encryption is not supported' };
   }
   let region = { offset: 0, size: sectionSize };
   if (fsType === 0 || hashType === 3 || hashData.toString('ascii', 0, 4) === 'IVFC') {
     region = ivfcDataLevel(hashData);
-    return { kind: 'romfs', encryption, region, ctr: fsHeader.subarray(0x140, 0x148) };
+    return { kind: 'romfs', encryption, region, ctr };
   }
   if (hashType === 2) region = pfsRegion(hashData);
-  return { kind: 'pfs0', encryption, region, ctr: fsHeader.subarray(0x140, 0x148) };
+  return { kind: 'pfs0', encryption, region, ctr };
 }
 
-async function extractNca(src, member, keys, titleKeys, signal) {
-  if (member.size < NCA_HEADER) return { note: `${member.name} is too small to be an NCA.`, files: [] };
+async function openSections(src, member, keys, titleKeys) {
+  if (member.size < NCA_HEADER) return { note: `${member.name} is too small to be an NCA.` };
   const opened = decryptHeader(await readExact(src, member.offset, NCA_HEADER), keys.headerKey);
-  if (!opened.ok) return { note: `${member.name} didn't unlock with header_key.`, files: [] };
+  if (!opened.ok) return { note: `${member.name} didn't unlock with header_key.` };
   const header = opened.header;
   const rights = header.subarray(0x230, 0x240);
   const hasRights = rights.some((byte) => byte !== 0);
@@ -257,7 +274,7 @@ async function extractNca(src, member, keys, titleKeys, signal) {
   if (!hasRights) {
     const kak = keyNamed(keys, `key_area_key_${areaName}_${hexRev(revision)}`);
     if (!kak || kak.length !== 16) {
-      return { note: `${member.name} needs key_area_key_${areaName}_${hexRev(revision)}.`, files: [] };
+      return { note: `${member.name} needs key_area_key_${areaName}_${hexRev(revision)}.` };
     }
     keyArea = Buffer.alloc(0x40);
     for (let i = 0; i < 4; i += 1) {
@@ -266,12 +283,12 @@ async function extractNca(src, member, keys, titleKeys, signal) {
   }
   const titleKey = hasRights ? titleKeys.get(rights.toString('hex')) : null;
   if (hasRights && !titleKey) {
-    return { note: `${member.name} needs a title key. A common ticket uses titlekek; a personalized one needs title.keys.`, files: [] };
+    return { note: `${member.name} needs a title key. A common ticket uses titlekek; a personalized one needs title.keys.` };
   }
 
   const contentType = header[0x205];
   const notes = [];
-  const planned = [];
+  const sections = [];
   for (let index = 0; index < 4; index += 1) {
     const entry = header.subarray(0x240 + (index * 0x10), 0x250 + (index * 0x10));
     const start = entry.readUInt32LE(0);
@@ -297,7 +314,7 @@ async function extractNca(src, member, keys, titleKeys, signal) {
     }
     let mode = 'none';
     let key = null;
-    if (described.encryption === 3) {
+    if (described.encryption === 3 || described.encryption === 4 || described.encryption === 6) {
       mode = 'ctr';
       key = hasRights ? titleKey : keyArea.subarray(0x20, 0x30);
     } else if (described.encryption === 2) {
@@ -310,8 +327,50 @@ async function extractNca(src, member, keys, titleKeys, signal) {
     }
     const ctr = Buffer.from(described.ctr);
     ctr.reverse();
-    const reader = new SectionReader(src, member.offset, start * SECTOR, mode, key, ctr);
-    const folder = [sectionFolder(contentType, index)];
+    sections.push({
+      index,
+      described,
+      sectionStart: start * SECTOR,
+      key,
+      ctr,
+      reader: new SectionReader(src, member.offset, start * SECTOR, mode, key, ctr),
+    });
+  }
+  return { notes, contentType, sections };
+}
+
+async function planRomfs(reader, region, folder, planned) {
+  const head = await reader.read(region.offset, 0x50);
+  const take = (at) => Number(head.readBigUInt64LE(at));
+  const dirOff = take(0x18);
+  const dirSize = take(0x20);
+  const fileOff = take(0x38);
+  const fileSize = take(0x40);
+  const dataOff = take(0x48);
+  if (dirSize > META_LIMIT || fileSize > META_LIMIT) {
+    throw new Error('its RomFS table is larger than Cartflip will load');
+  }
+  const dirs = await reader.read(region.offset + dirOff, dirSize);
+  const fileTable = await reader.read(region.offset + fileOff, fileSize);
+  for (const file of listRomfsTables(dirs, fileTable)) {
+    planned.push({
+      parts: folder.concat(file.parts),
+      offset: region.offset + dataOff + file.offset,
+      size: file.size,
+      reader,
+    });
+  }
+}
+
+async function extractNca(src, member, keys, titleKeys, signal, baseReaders) {
+  const opened = await openSections(src, member, keys, titleKeys);
+  if (!opened.sections) return { note: opened.note, files: [] };
+  const notes = [...opened.notes];
+  const planned = [];
+  for (const section of opened.sections) {
+    throwIfAborted(signal);
+    const { described, reader } = section;
+    const folder = [sectionFolder(opened.contentType, section.index)];
     try {
       if (described.kind === 'pfs0') {
         const entries = await readPfsEntries(reader, described.region.offset, described.region.size);
@@ -323,35 +382,65 @@ async function extractNca(src, member, keys, titleKeys, signal) {
             reader,
           });
         }
+      } else if (described.kind === 'bktr') {
+        const relocation = parseRelocations(await reader.read(described.patch.relocationOffset, described.patch.relocationSize));
+        const subsections = parseSubsections(await reader.read(described.patch.subsectionOffset, described.patch.subsectionSize));
+        const base = baseReaders && baseReaders.get(opened.contentType);
+        const virtual = new PatchReader({
+          relocations: relocation.entries,
+          subsections,
+          virtualSize: relocation.virtualSize,
+          readBase: base ? (offset, length) => base.reader.read(offset, length) : null,
+          readPatch: (offset, length, ctrValue) => readBktrPatch(
+            src,
+            member.offset,
+            section.sectionStart,
+            section.key,
+            section.ctr,
+            offset,
+            length,
+            ctrValue,
+          ),
+        });
+        const before = planned.length;
+        await planRomfs(virtual, described.region, folder, planned);
+        if (!base) {
+          const added = planned.splice(before);
+          let skipped = 0;
+          for (const file of added) {
+            if (virtual.needsBase(file.offset, file.size)) skipped += 1;
+            else planned.push(file);
+          }
+          if (skipped) {
+            notes.push(`${member.name} left ${skipped} unchanged files out. Put the base NSP or XCI in the same folder to include them.`);
+          }
+        }
       } else {
-        const head = await reader.read(described.region.offset, 0x50);
-        const take = (at) => Number(head.readBigUInt64LE(at));
-        const dirOff = take(0x18);
-        const dirSize = take(0x20);
-        const fileOff = take(0x38);
-        const fileSize = take(0x40);
-        const dataOff = take(0x48);
-        if (dirSize > META_LIMIT || fileSize > META_LIMIT) {
-          throw new Error('its RomFS table is larger than Cartflip will load');
-        }
-        const dirs = await reader.read(described.region.offset + dirOff, dirSize);
-        const fileTable = await reader.read(described.region.offset + fileOff, fileSize);
-        for (const file of listRomfsTables(dirs, fileTable)) {
-          planned.push({
-            parts: folder.concat(file.parts),
-            offset: described.region.offset + dataOff + file.offset,
-            size: file.size,
-            reader,
-          });
-        }
+        await planRomfs(reader, described.region, folder, planned);
       }
     } catch (err) {
-      notes.push(`${member.name} section ${index}: ${err.message}`);
+      notes.push(`${member.name} section ${section.index}: ${err.message}`);
     }
   }
-
   if (!planned.length && !notes.length) notes.push(`${member.name} had no files to extract.`);
-  return { note: notes.filter(Boolean).join(' '), files: planned };
+  return { note: notes.filter(Boolean).join(' '), files: planned, contentType: opened.contentType };
+}
+
+async function collectRomfsBases(src, ncas, keys, titleKeys, signal) {
+  const bases = new Map();
+  for (const nca of ncas) {
+    throwIfAborted(signal);
+    const opened = await openSections(src, nca, keys, titleKeys);
+    if (!opened.sections) continue;
+    for (const section of opened.sections) {
+      if (section.described.kind !== 'romfs') continue;
+      const prev = bases.get(opened.contentType);
+      if (!prev || section.described.region.size > prev.size) {
+        bases.set(opened.contentType, { reader: section.reader, size: section.described.region.size });
+      }
+    }
+  }
+  return bases;
 }
 
 async function copyMember(src, member, dest, signal, bump) {
@@ -364,7 +453,96 @@ async function copyMember(src, member, dest, signal, bump) {
   }
 }
 
-async function extractDecrypted({ src, members, root, keys, signal, onProgress }) {
+function titleIdInName(name) {
+  const found = String(name).toLowerCase().match(/\[([0-9a-f]{16})\]/);
+  return found ? found[1] : null;
+}
+
+function findBasePackages(sourcePath) {
+  const titleId = titleIdInName(path.basename(sourcePath));
+  const baseId = titleId ? baseApplicationId(titleId) : null;
+  if (!baseId) return [];
+  let names = [];
+  try {
+    names = fs.readdirSync(path.dirname(sourcePath));
+  } catch {
+    return [];
+  }
+  const matches = names.filter((name) => {
+    if (name.startsWith('.') || !/\.(nsp|xci)$/i.test(name)) return false;
+    const full = path.join(path.dirname(sourcePath), name);
+    if (full === sourcePath) return false;
+    const ids = [...name.toLowerCase().matchAll(/\[([0-9a-f]{16})\]/g)].map((match) => match[1]);
+    return ids.includes(baseId);
+  });
+  matches.sort((left, right) => {
+    const count = (name) => (name.match(/\[([0-9a-f]{16})\]/gi) || []).length;
+    if (count(left) !== count(right)) return count(left) - count(right);
+    const nsp = (name) => (name.toLowerCase().endsWith('.nsp') ? 0 : 1);
+    return nsp(left) - nsp(right);
+  });
+  return matches.map((name) => path.join(path.dirname(sourcePath), name));
+}
+
+async function listContainer(src, fileSize, filePath) {
+  if (filePath.toLowerCase().endsWith('.xci')) {
+    const { root } = await locateXci(src, fileSize);
+    const table = await parsePartition(src, root, 'HFS0', fileSize);
+    const found = [];
+    for (const part of table.entries) {
+      let inner;
+      try {
+        inner = await parsePartition(src, part.offset, 'HFS0', fileSize);
+      } catch {
+        continue;
+      }
+      for (const file of inner.entries) {
+        if (file.size > 0 && file.name && !/[\0/\\]/.test(file.name)) {
+          found.push({ name: file.name, offset: file.offset, size: file.size });
+        }
+      }
+    }
+    return found;
+  }
+  const pfs = await parsePartition(src, 0, 'PFS0', fileSize);
+  return pfs.entries
+    .filter((file) => file.size > 0 && file.name && !/[\0/\\]/.test(file.name))
+    .map((file) => ({ name: file.name, offset: file.offset, size: file.size }));
+}
+
+async function adoptBasePackage(sourcePath, bases, keys, titleKeys, signal) {
+  if (!sourcePath || bases.has(0)) return null;
+  for (const sibling of findBasePackages(sourcePath)) {
+    throwIfAborted(signal);
+    const src = await fs.promises.open(sibling, 'r');
+    try {
+      const stat = await fs.promises.stat(sibling);
+      const members = await listContainer(src, stat.size, sibling);
+      const ticketBufs = [];
+      for (const file of members) {
+        if (!file.name.toLowerCase().endsWith('.tik')) continue;
+        ticketBufs.push(await readExact(src, file.offset, Math.min(file.size, 0x400)));
+      }
+      const merged = new Map(titleKeys);
+      for (const [rights, key] of collectTitleKeys(ticketBufs, keys).map) merged.set(rights, key);
+      const ncas = members.filter((file) => file.name.toLowerCase().endsWith('.nca'));
+      const found = await collectRomfsBases(src, ncas, keys, merged, signal);
+      const reader = found.get(0);
+      if (!reader) {
+        await src.close();
+        continue;
+      }
+      bases.set(0, reader);
+      return { src, name: path.basename(sibling) };
+    } catch (err) {
+      await src.close();
+      throw err;
+    }
+  }
+  return null;
+}
+
+async function extractDecrypted({ src, members, root, keys, signal, onProgress, sourcePath }) {
   const tickets = [];
   const ncas = [];
   const others = [];
@@ -383,11 +561,15 @@ async function extractDecrypted({ src, members, root, keys, signal, onProgress }
   const warnings = [...titleKeys.notes];
   const planned = [];
   const taken = new Set();
+  const baseReaders = await collectRomfsBases(src, ncas, keys, titleKeys.map, signal);
+  const adopted = await adoptBasePackage(sourcePath, baseReaders, keys, titleKeys.map, signal);
+  if (adopted) warnings.push(`Applied this update onto ${adopted.name}.`);
+  try {
   for (const nca of ncas) {
     throwIfAborted(signal);
     let result;
     try {
-      result = await extractNca(src, nca, keys, titleKeys.map, signal);
+      result = await extractNca(src, nca, keys, titleKeys.map, signal, baseReaders);
     } catch (err) {
       warnings.push(`${nca.name}: ${err.message}`);
       result = { files: [], note: '' };
@@ -431,9 +613,13 @@ async function extractDecrypted({ src, members, root, keys, signal, onProgress }
     else await writeStream(file.reader, file.offset, file.size, dest, signal, bump);
   }
   return warnings.filter(Boolean).join(' ') || null;
+  } finally {
+    if (adopted) await adopted.src.close();
+  }
 }
 
 module.exports = {
+  collectRomfsBases,
   collectTitleKeys,
   extractDecrypted,
   extractNca,

@@ -1,7 +1,7 @@
 {
   "name": "cartflip",
   "productName": "Cartflip",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Turn Switch NSP files, XCI files, and MIG dump folders into the container you need.",
   "main": "src/main/main.js",

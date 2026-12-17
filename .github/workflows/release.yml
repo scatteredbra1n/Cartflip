@@ -85,25 +85,31 @@ jobs:
           fi
           echo "Files:"
           ls -lh release
+      - name: Write release notes
+        shell: bash
+        run: |
+          awk 'BEGIN { found = 0 } /^## / { if (found) exit; found = 1 } found { print }' CHANGELOG.md > notes.md
+          cat >> notes.md << EOF
+
+          These builds are not code-signed.
+
+          - On macOS, if Gatekeeper blocks the app, right-click Cartflip and choose Open.
+          - On Windows, if SmartScreen appears, choose More info, then Keep anyway.
+          - On Linux, \`chmod +x\` the AppImage before running it.
+
+          | File | System |
+          | --- | --- |
+          | \`Cartflip-${{ steps.version.outputs.version }}-mac-arm64.dmg\` | macOS on Apple silicon |
+          | \`Cartflip-${{ steps.version.outputs.version }}-mac-x64.dmg\` | macOS on Intel |
+          | \`Cartflip-${{ steps.version.outputs.version }}-win-x64-setup.exe\` | Windows installer |
+          | \`Cartflip-${{ steps.version.outputs.version }}-win-x64-portable.exe\` | Windows, no install |
+          | \`Cartflip-${{ steps.version.outputs.version }}-linux-x86_64.AppImage\` | Linux |
+          | \`Cartflip-${{ steps.version.outputs.version }}-linux-amd64.deb\` | Debian and Ubuntu |
+          EOF
+          sed -i 's/^          //' notes.md
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.version }}
           name: Cartflip ${{ steps.version.outputs.version }}
           files: release/*
-          body: |
-            Installers for macOS (Apple silicon and Intel), Windows (x64), and Linux (x64).
-
-            These builds are not code-signed.
-
-            - On macOS, if Gatekeeper blocks the app, right-click Cartflip and choose Open.
-            - On Windows, if SmartScreen appears, choose More info, then Keep anyway.
-            - On Linux, `chmod +x` the AppImage before running it.
-
-            | File | System |
-            | --- | --- |
-            | `Cartflip-${{ steps.version.outputs.version }}-mac-arm64.dmg` | macOS on Apple silicon |
-            | `Cartflip-${{ steps.version.outputs.version }}-mac-x64.dmg` | macOS on Intel |
-            | `Cartflip-${{ steps.version.outputs.version }}-win-x64-setup.exe` | Windows installer |
-            | `Cartflip-${{ steps.version.outputs.version }}-win-x64-portable.exe` | Windows, no install |
-            | `Cartflip-${{ steps.version.outputs.version }}-linux-x86_64.AppImage` | Linux |
-            | `Cartflip-${{ steps.version.outputs.version }}-linux-amd64.deb` | Debian and Ubuntu |
+          body_path: notes.md
